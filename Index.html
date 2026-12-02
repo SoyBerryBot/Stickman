@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Talking Stickman</title>
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+--bg:#f4f5fa;--card:#fff;--tx:#1b1d2a;--mut:#6b6f85;--ac:#5b5bf0;--bd:#e3e5f0;color-scheme:light}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#12131c;--card:#1b1d2a;--tx:#eceef8;--mut:#9a9eb6;--ac:#8080ff;--bd:#2b2e42;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#12131c;--card:#1b1d2a;--tx:#eceef8;--mut:#9a9eb6;--ac:#8080ff;--bd:#2b2e42;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:860px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:1.5rem;margin:0 0 2px;letter-spacing:-.02em}
+.sub{color:var(--mut);margin:0 0 18px;font-size:.95rem}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:14px}
+canvas{width:100%;height:auto;aspect-ratio:16/9;border-radius:10px;display:block;background:#eef0fb}
+canvas.v{aspect-ratio:9/16;width:auto;height:min(60vh,560px);max-width:100%;margin:0 auto}
+.tabs{display:flex;gap:6px;margin:14px 0 12px;border-bottom:1px solid var(--bd)}
+.tabs button{border:0;border-bottom:3px solid transparent;border-radius:0;background:none;color:var(--mut)}
+.tabs button.on{color:var(--tx);border-color:var(--ac)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}
+.grid label{display:flex;flex-direction:column;gap:6px;font-size:.88rem;color:var(--mut)}
+select,input[type=color]{font:inherit;padding:8px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--tx);width:100%}
+input[type=color]{height:42px;padding:3px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+button,.btn{font:inherit;font-weight:600;border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:10px;padding:10px 16px;cursor:pointer}
+.pri{background:var(--ac);border-color:var(--ac);color:#fff}
+button:disabled{opacity:.45;cursor:not-allowed}
+input[type=file]{display:none}
+input[type=range]{flex:1;min-width:120px;accent-color:var(--ac)}
+.time{font-variant-numeric:tabular-nums;color:var(--mut);font-size:.9rem}
+.bar{height:8px;border-radius:8px;background:var(--bd);overflow:hidden;margin-top:12px;display:none}
+.bar i{display:block;height:100%;width:0;background:var(--ac)}
+#msg{margin:12px 0 0;font-size:.92rem;color:var(--mut)}
+#msg.err{color:#d6336c}
+.drop{border:2px dashed var(--bd);border-radius:12px;padding:10px 14px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.drop.over{border-color:var(--ac)}
+.badge{font-size:.8rem;padding:3px 10px;border-radius:99px;border:1px solid var(--bd);color:var(--mut)}
+.ok{color:#2b9348;border-color:#2b9348}.no{color:#d6336c;border-color:#d6336c}
+</style>
+</head>
+<body>
+<main>
+<h1>Talking Stickman</h1>
+<p class="sub">Sube un audio, el stickman lo dice y descarga el MP4. Todo se procesa en tu dispositivo.</p>
+
+<div class="card">
+  <div id="cvwrap"><canvas id="cv" width="960" height="540"></canvas></div>
+  <div class="tabs"><button id="t1" class="on">Crear</button><button id="t2">Personalizar</button></div>
+  <div id="p1">
+  <div class="drop" id="drop">
+    <label class="btn pri" for="file">Subir audio</label>
+    <input id="file" type="file" accept=".mp3,.wav,.m4a,audio/mpeg,audio/wav,audio/x-wav,audio/mp4,audio/x-m4a">
+    <span id="fname" class="time">MP3, WAV o M4A · o arrástralo aquí</span>
+    <span id="badge" class="badge">comprobando MP4…</span>
+  </div>
+  <div class="row">
+    <button id="play" disabled>▶ Reproducir</button>
+    <input id="seek" type="range" min="0" max="1000" value="0" disabled aria-label="Posición">
+    <span class="time" id="time">0:00 / 0:00</span>
+  </div>
+  <div class="row">
+    <button id="gen" class="pri" disabled>Generar MP4</button>
+    <button id="dl" disabled>Descargar MP4</button>
+  </div>
+  <div class="bar" id="bar"><i id="bari"></i></div>
+  <p id="msg">Sube un archivo de audio para empezar.</p>
+  </div>
+  <div id="p2" hidden>
+    <div class="grid">
+      <label>Formato<select id="sFmt"><option value="h">YouTube · horizontal 16:9</option><option value="v">Shorts · vertical 9:16</option></select></label>
+      <label>Calidad<select id="sQ"><option value="720">720p (más rápido)</option><option value="1080">1080p (más lento)</option></select></label>
+      <label>Fondo<select id="sBg"></select></label>
+      <label>Accesorio<select id="sAcc"><option value="">Ninguno</option><option value="gafas">Gafas</option><option value="gorra">Gorra</option><option value="pajarita">Pajarita</option><option value="auri">Auriculares</option></select></label>
+      <label>Color de línea<input type="color" id="sLine"></label>
+      <label>Color de cara<input type="color" id="sFace"></label>
+      <label>Color del accesorio<input type="color" id="sAcc2"></label>
+      <label>Grosor de línea<input type="range" id="sLw" min="6" max="14"></label>
+    </div>
+    <div class="row"><button id="sReset">Restaurar valores</button></div>
+  </div>
+</div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/mediabunny@1.45.0/dist/bundles/mediabunny.min.js"></script>
+<script>
+const W=1280,H=720,FPS=30;
+const $=id=>document.getElementById(id);
+const cv=$('cv'),cx=cv.getContext('2d');
+let buf=null,A=null,fileName='audio',mp4=null,busy=false,vCodec=null,aCodec=null,supported=false;
+const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),lerp=(a,b,k)=>a+(b-a)*k;
+const fmt=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+function msg(t,err){const m=$('msg');m.textContent=t;m.className=err?'err':''}
+
+/* ---------- Ajustes (pestaña Personalizar) ---------- */
+const BGS={lav:['Lavanda','#f6f7ff','#dfe3fb','#c9cef3'],men:['Menta','#f1fbf6','#d4f1e2','#bde5d0'],mel:['Melocotón','#fff6f0','#ffe0cf','#f7cdb5'],noc:['Noche','#2a2d4a','#14152a','#0d0e1f'],cro:['Verde croma','#00b140','#00b140','#00b140']};
+const DEF={fmt:'h',q:'720',bg:'lav',acc:'',line:'#1b1d2a',face:'#ffffff',ac:'#5b5bf0',lw:10};
+let S={...DEF};
+try{Object.assign(S,JSON.parse(localStorage.getItem('stk')||'{}'))}catch(e){}
+const ctl={fmt:'sFmt',q:'sQ',bg:'sBg',acc:'sAcc',line:'sLine',face:'sFace',ac:'sAcc2',lw:'sLw'};
+$('sBg').innerHTML=Object.entries(BGS).map(([k,v])=>`<option value="${k}">${v[0]}</option>`).join('');
+function applyS(){
+  if(!BGS[S.bg])S.bg='lav';
+  for(const k in ctl)$(ctl[k]).value=S[k];
+  const v=S.fmt==='v';cv.classList.toggle('v',v);cv.width=v?540:960;cv.height=v?960:540;
+}
+for(const k in ctl)$(ctl[k]).oninput=e=>{
+  S[k]=k==='lw'?+e.target.value:e.target.value;
+  try{localStorage.setItem('stk',JSON.stringify(S))}catch(x){}
+  if(k==='fmt')applyS();
+  if(mp4){mp4=null;refresh();msg('Ajustes cambiados: vuelve a generar el MP4.')}
+};
+$('sReset').onclick=()=>{S={...DEF};try{localStorage.removeItem('stk')}catch(x){}applyS();if(mp4){mp4=null;refresh()}};
+$('t1').onclick=$('t2').onclick=e=>{const a=e.target.id==='t1';$('p1').hidden=!a;$('p2').hidden=a;$('t1').classList.toggle('on',a);$('t2').classList.toggle('on',!a)};
+
+/* ---------- Compatibilidad MP4 (WebCodecs + Mediabunny) ---------- */
+async function checkSupport(){
+  const b=$('badge');
+  try{
+    if(!window.Mediabunny) throw new Error('No se pudo cargar Mediabunny (¿sin conexión?).');
+    if(!('VideoEncoder' in window)||!('AudioEncoder' in window)) throw new Error('Tu navegador no tiene WebCodecs. Usa Chrome, Edge o Safari recientes.');
+    const M=Mediabunny;
+    for(const c of ['avc','vp9','av1']) if(await M.canEncodeVideo(c,{width:W,height:H,bitrate:5e6})){vCodec=c;break}
+    for(const c of ['aac','opus']) if(await M.canEncodeAudio(c,{numberOfChannels:2,sampleRate:48000,bitrate:128e3})){aCodec=c;break}
+    if(!vCodec) throw new Error('Este navegador no puede codificar vídeo para MP4.');
+    if(!aCodec) throw new Error('Este navegador no puede codificar audio AAC/Opus.');
+    supported=true;b.textContent='MP4 compatible ('+vCodec+' + '+aCodec+')';b.className='badge ok';
+  }catch(e){supported=false;b.textContent='MP4 no disponible';b.className='badge no';msg(e.message+' Aun así puedes previsualizar.',true)}
+  refresh();
+}
+
+/* ---------- Análisis de audio -> boca, energía y sorpresas ---------- */
+function analyze(ab){
+  const sr=ab.sampleRate,n=ab.length,d0=ab.getChannelData(0),d1=ab.numberOfChannels>1?ab.getChannelData(1):d0;
+  const hop=Math.round(sr/FPS),N=Math.ceil(n/hop)+2,rms=new Float32Array(N),zc=new Float32Array(N);
+  for(let i=0;i<N;i++){
+    const c=i*hop,s=Math.max(0,c-hop),e=Math.min(n,c+hop);let sum=0,z=0,pv=0;
+    for(let j=s;j<e;j++){const x=(d0[j]+d1[j])*.5;sum+=x*x;if(j>s&&(x>0)!==(pv>0))z++;pv=x}
+    const L=Math.max(1,e-s);rms[i]=Math.sqrt(sum/L);zc[i]=z/L;
+  }
+  const p=Float32Array.from(rms).sort()[Math.floor(.95*N)]||1e-6;
+  const o=new Float32Array(N),w=new Float32Array(N),env=new Float32Array(N),ev=[];
+  let po=0,pw=.5,pe=0,run=0,runB=0,endF=-99,last=-99;
+  for(let i=0;i<N;i++){
+    const gate=rms[i]<.06*p, raw=gate?0:Math.min(1,Math.pow(rms[i]/p,.6));
+    po=lerp(po,raw,raw>po?.75:.4);o[i]=po;
+    if(raw>.1) pw=lerp(pw,clamp((zc[i]-.03)/.12),.4);w[i]=pw;
+    pe=lerp(pe,po,.08);env[i]=pe;
+    const t=i/FPS;
+    if(po<.05) run++; else {if(run>0){runB=run;endF=i;run=0}}
+    if(po>.8&&runB>=12&&i-endF<=6&&t-last>8){ev.push(t);last=t;runB=0}
+  }
+  return {o,w,env,ev};
+}
+const smp=(a,t)=>{const f=Math.max(0,t)*FPS,i=Math.floor(f),k=f-i,x=a[i]??0,y=a[i+1]??x;return x+(y-x)*k};
+
+/* ---------- Dibujo del stickman (determinista según t) ---------- */
+function draw(c,pw,ph,t,speaking){
+  const vt=ph>pw,k=vt?pw/720*1.45:pw/W,ty=vt?ph/2-400*k:0,B=BGS[S.bg]||BGS.lav;
+  c.setTransform(1,0,0,1,0,0);
+  const g=c.createLinearGradient(0,0,0,ph);g.addColorStop(0,B[1]);g.addColorStop(1,B[2]);
+  c.fillStyle=g;c.fillRect(0,0,pw,ph);
+  c.fillStyle=B[3];c.fillRect(0,ty+650*k,pw,ph);
+  c.setTransform(k,0,0,k,vt?pw/2-640*k:0,ty);
+
+  const o=speaking?smp(A.o,t):0,wd=speaking?smp(A.w,t):.5,env=speaking?smp(A.env,t):0;
+  let sur=0;
+  if(speaking)for(const e of A.ev){const d=t-e;if(d>=0&&d<1.2)sur=Math.max(sur,d<.12?d/.12:1-(d-.12)/1.08)}
+  const bl=Math.max(((t%3.7)<.16)?Math.sin(Math.PI*(t%3.7)/.16):0,(((t+1.9)%5.3)<.16)?Math.sin(Math.PI*((t+1.9)%5.3)/.16):0);
+  const smile=(1-Math.min(1,o*4))*(.55+.45*Math.sin(t*.7));
+  const bob=Math.sin(t*2)*3+o*5,tilt=Math.sin(t*.9)*.05+Math.sin(t*1.7)*.025+(speaking?Math.sin(t*3.3)*.03*env:0);
+
+  c.lineCap=c.lineJoin='round';c.strokeStyle=S.line;c.fillStyle=S.line;c.lineWidth=S.lw;
+  const sx=640,sy=368+bob;
+  // torso y piernas
+  c.beginPath();c.moveTo(640,330+bob);c.lineTo(640,510);
+  c.moveTo(640,510);c.lineTo(585,648);c.moveTo(640,510);c.lineTo(695,648);c.stroke();
+  // brazos
+  for(const side of [-1,1]){
+    const ph=side>0?0:1.7;
+    const a1=lerp(.35+.3*env*Math.sin(t*3+ph),2.5,sur);
+    const a2=a1+side*lerp(.4+.7*env*(.5+.5*Math.sin(t*4.3+ph)),.3,sur);
+    const ex=sx+side*Math.sin(a1)*95,ey=sy+Math.cos(a1)*95;
+    c.beginPath();c.moveTo(sx,sy);c.lineTo(ex,ey);
+    c.lineTo(ex+side*Math.sin(a2)*85,ey+Math.cos(a2)*85);c.stroke();
+  }
+  // cabeza (pivota en el cuello)
+  c.save();c.translate(640,330+bob);c.rotate(tilt);c.translate(0,-78);
+  c.fillStyle=S.face;c.beginPath();c.arc(0,0,78,0,7);c.fill();c.stroke();
+  c.fillStyle=S.line;c.lineWidth=Math.max(5,S.lw*.7);
+  const eyeR=lerp(7,11,sur);
+  for(const x of [-29,29]){
+    if(bl>.5){c.beginPath();c.moveTo(x-9,-8);c.lineTo(x+9,-8);c.stroke()}
+    else{c.beginPath();c.ellipse(x,-8,eyeR,eyeR*(1-.9*bl),0,0,7);c.fill()}
+    const by=-36-sur*14-smile*3;
+    c.beginPath();c.moveTo(x-14,by+(x<0?3:-1)*(1-sur));c.lineTo(x+14,by+(x<0?-1:3)*(1-sur));c.stroke();
+  }
+  if(smile>.4){c.fillStyle='rgba(255,120,150,.35)';for(const x of [-48,48]){c.beginPath();c.arc(x,16,10,0,7);c.fill()}c.fillStyle=S.line}
+  const m=Math.max(o*(1-sur),sur*.9);
+  if(m>.07){
+    const rx=lerp(lerp(10,25,wd),13,sur),ry=2.5+m*21;
+    c.beginPath();c.ellipse(0,34,rx,ry,0,0,7);c.fill();
+  }else{
+    c.beginPath();c.moveTo(-24,28);c.quadraticCurveTo(0,28+4+smile*26,24,28);c.stroke();
+  }
+  c.strokeStyle=S.ac;c.fillStyle=S.ac;
+  if(S.acc==='gafas'){c.strokeStyle=S.line;c.lineWidth=5;for(const x of [-29,29]){c.beginPath();c.arc(x,-8,20,0,7);c.stroke()}c.beginPath();c.moveTo(-9,-8);c.lineTo(9,-8);c.stroke()}
+  else if(S.acc==='gorra'){c.lineWidth=6;c.beginPath();c.arc(0,0,82,Math.PI*1.25,Math.PI*1.75);c.closePath();c.fill();c.strokeStyle=S.line;c.stroke();c.strokeStyle=S.ac;c.lineWidth=14;c.beginPath();c.moveTo(20,-58);c.lineTo(108,-52);c.stroke()}
+  else if(S.acc==='pajarita'){c.beginPath();c.moveTo(0,78);c.lineTo(-28,62);c.lineTo(-28,94);c.closePath();c.moveTo(0,78);c.lineTo(28,62);c.lineTo(28,94);c.closePath();c.fill();c.beginPath();c.arc(0,78,7,0,7);c.fill()}
+  else if(S.acc==='auri'){c.lineWidth=9;c.beginPath();c.arc(0,0,86,Math.PI*1.02,Math.PI*1.98);c.stroke();for(const x of [-86,86]){c.beginPath();c.ellipse(x,4,13,24,0,0,7);c.fill()}}
+  c.restore();
+}
+
+/* ---------- Reproductor con Web Audio ---------- */
+let ac=null,srcN=null,startedAt=0,offset=0,playing=false;
+const now=()=>playing?clamp(ac.currentTime-startedAt-(ac.outputLatency||0),0,buf.duration):offset;
+function play(){
+  if(!buf||busy)return;
+  ac.resume();
+  if(offset>=buf.duration-.05)offset=0;
+  srcN=ac.createBufferSource();srcN.buffer=buf;srcN.connect(ac.destination);
+  srcN.onended=()=>{if(playing&&now()>=buf.duration-.1){playing=false;offset=0;ui()}};
+  srcN.start(0,offset);startedAt=ac.currentTime-offset;playing=true;ui();
+}
+function pause(){
+  if(!playing)return;
+  offset=now();srcN.onended=null;try{srcN.stop()}catch(e){}playing=false;ui();
+}
+function ui(){$('play').textContent=playing?'⏸ Pausa':'▶ Reproducir'}
+$('play').onclick=()=>playing?pause():play();
+$('seek').oninput=e=>{if(!buf)return;const was=playing;pause();offset=e.target.value/1000*buf.duration;if(was)play()};
+
+function loop(){
+  const t=buf?now():0,sp=!!buf&&playing;
+  draw(cx,cv.width,cv.height,sp?t:(buf?t+performance.now()/1000:performance.now()/1000),sp);
+  if(buf){$('time').textContent=fmt(t)+' / '+fmt(buf.duration);if(document.activeElement!==$('seek'))$('seek').value=t/buf.duration*1000}
+  requestAnimationFrame(loop);
+}
+
+/* ---------- Carga de archivo ---------- */
+function refresh(){
+  $('play').disabled=!buf||busy;$('seek').disabled=!buf||busy;
+  $('gen').disabled=!buf||busy||!supported;
+  document.querySelectorAll('#p2 select,#p2 input,#sReset').forEach(e=>e.disabled=busy);$('dl').disabled=!mp4||busy;
+}
+async function load(f){
+  if(!f)return;
+  if(!/\.(mp3|wav|m4a)$/i.test(f.name)&&!/audio\/(mpeg|wav|x-wav|mp4|x-m4a|wave)/.test(f.type)){msg('Formato no admitido. Usa MP3, WAV o M4A.',true);return}
+  pause();mp4=null;buf=null;refresh();msg('Decodificando audio…');
+  try{
+    ac=ac||new (window.AudioContext||window.webkitAudioContext)();
+    buf=await ac.decodeAudioData(await f.arrayBuffer());
+    A=analyze(buf);offset=0;fileName=f.name.replace(/\.[^.]+$/,'');
+    $('fname').textContent=f.name+' · '+fmt(buf.duration);
+    msg(supported?'Listo. Previsualiza o pulsa «Generar MP4».':'Listo para previsualizar.');
+  }catch(e){buf=null;msg('No se pudo decodificar el audio: '+(e.message||e),true)}
+  refresh();
+}
+$('file').onchange=e=>load(e.target.files[0]);
+const dz=$('drop');
+dz.ondragover=e=>{e.preventDefault();dz.classList.add('over')};
+dz.ondragleave=()=>dz.classList.remove('over');
+dz.ondrop=e=>{e.preventDefault();dz.classList.remove('over');load(e.dataTransfer.files[0])};
+
+/* ---------- Exportación MP4 con Mediabunny ---------- */
+$('gen').onclick=async()=>{
+  if(!buf||busy)return;
+  pause();busy=true;mp4=null;refresh();
+  const bar=$('bar'),bi=$('bari');bar.style.display='block';bi.style.width='0';
+  try{
+    const M=Mediabunny,sh=+S.q,lg=Math.round(sh*16/9),vt=S.fmt==='v',w=vt?sh:lg,h=vt?lg:sh,br=sh>720?8e6:5e6,ex=document.createElement('canvas');ex.width=w;ex.height=h;
+    if(!await M.canEncodeVideo(vCodec,{width:w,height:h,bitrate:br}))throw new Error('Tu navegador no puede codificar '+sh+'p. Prueba con 720p.');
+    const ec=ex.getContext('2d',{alpha:false});
+    const out=new M.Output({format:new M.Mp4OutputFormat(),target:new M.BufferTarget()});
+    const vs=new M.CanvasSource(ex,{codec:vCodec,bitrate:br});
+    const as=new M.AudioBufferSource({codec:aCodec,bitrate:128e3});
+    out.addVideoTrack(vs,{frameRate:FPS});out.addAudioTrack(as);
+    await out.start();
+    const total=Math.ceil(buf.duration*FPS);
+    const audioTask=(async()=>{await as.add(buf);as.close()})();
+    const videoTask=(async()=>{
+      for(let i=0;i<total;i++){
+        draw(ec,w,h,i/FPS,true);
+        await vs.add(i/FPS,1/FPS);
+        if(i%10===0){bi.style.width=(i/total*100).toFixed(1)+'%';msg('Generando vídeo… '+Math.round(i/total*100)+'%');await new Promise(r=>setTimeout(r))}
+      }
+      vs.close();
+    })();
+    await Promise.all([audioTask,videoTask]);
+    await out.finalize();
+    mp4=new Blob([out.target.buffer],{type:'video/mp4'});
+    bi.style.width='100%';
+    msg('¡Listo! MP4 de '+(mp4.size/1048576).toFixed(1)+' MB. Pulsa «Descargar MP4».');
+  }catch(e){console.error(e);msg('Error al generar el MP4: '+(e.message||e),true)}
+  busy=false;refresh();
+};
+
+$('dl').onclick=async()=>{
+  if(!mp4)return;
+  const name=fileName+(S.fmt==='v'?'-short':'-youtube')+'.mp4';
+  try{
+    const d=window.claude&&claude.use?await claude.use('downloads'):null;
+    if(d){await d.save({filename:name,data:mp4});return}
+  }catch(e){if(e&&e.code==='declined')return;console.error(e)}
+  const u=URL.createObjectURL(mp4),a=document.createElement('a');
+  a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(u),30000);
+};
+
+applyS();checkSupport();loop();
+</script>
+</body>
+</html>
